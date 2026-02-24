@@ -1,0 +1,32 @@
+{
+  "name": "context-aware-mcp",
+  "version": "1.0.0",
+  "description": "Unified MCP server for OpenStore services with intelligent routing",
+  "main": "dist/index.js",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "tsc && node dist/index.js",
+    "clean": "rm -rf dist"
+  },
+  "keywords": [
+    "mcp",
+    "openstore",
+    "api",
+    "routing"
+  ],
+  "author": "navjeet4real",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/navjeet4real/context-aware-mcp.git"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.0",
+    "typescript": "^5.3.0"
+  }
+}
