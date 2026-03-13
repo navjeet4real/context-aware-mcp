@@ -1,5 +1,13 @@
 #!/usr/bin/env node
 
+import dotenv from 'dotenv';
+import { fileURLToPath } from 'url';
+import { dirname, join } from 'path';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+dotenv.config({ path: join(__dirname, '..', '.env') });
+
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
@@ -13,6 +21,17 @@ import { smartApiCall, type SmartApiCallInput } from './tools/smart-api-call.js'
 import { fetchSwaggerTool, type FetchSwaggerInput } from './tools/fetch-swagger.js';
 import { callApiTool, type CallApiInput } from './tools/call-api.js';
 import { listServicesTool, type ListServicesInput } from './tools/list-services.js';
+import {
+  kafkaToolDefinitions,
+  kafkaListTopics,
+  kafkaDescribeTopic,
+  kafkaReadMessages,
+  kafkaConsumerGroups,
+  type KafkaListTopicsInput,
+  type KafkaDescribeTopicInput,
+  type KafkaReadMessagesInput,
+  type KafkaConsumerGroupsInput,
+} from './tools/kafka-tools.js';
 
 const server = new Server(
   {
@@ -79,13 +98,13 @@ Environments: qa (default), dev, local`,
           properties: {
             service: {
               type: 'string',
-              description: 'Service name (os-order, os-item, os-inventory, os-worker, os-devecosystem)',
-              enum: ['os-order', 'os-item', 'os-inventory', 'os-worker', 'os-devecosystem']
+              description: 'Service name (os-order, os-item, os-inventory, os-worker, os-ecosystem, os-edd, os-bulk-ops, os-resources)',
+              enum: ['os-order', 'os-item', 'os-inventory', 'os-worker', 'os-ecosystem', 'os-edd', 'os-bulk-ops', 'os-resources']
             },
             environment: {
               type: 'string',
               description: 'Target environment',
-              enum: ['qa', 'dev', 'local'],
+              enum: ['qa', 'dev', 'local', 'sandbox'],
               default: 'qa'
             },
             listPaths: {
@@ -113,7 +132,7 @@ For merchant-mid header: Set DEFAULT_MERCHANT_ID env var or pass merchantId para
             service: {
               type: 'string',
               description: 'Service name',
-              enum: ['os-order', 'os-item', 'os-inventory', 'os-worker', 'os-devecosystem']
+              enum: ['os-order', 'os-item', 'os-inventory', 'os-worker', 'os-ecosystem', 'os-edd', 'os-bulk-ops', 'os-resources']
             },
             endpoint: {
               type: 'string',
@@ -128,7 +147,7 @@ For merchant-mid header: Set DEFAULT_MERCHANT_ID env var or pass merchantId para
             environment: {
               type: 'string',
               description: 'Target environment',
-              enum: ['qa', 'dev', 'local'],
+              enum: ['qa', 'dev', 'local', 'sandbox'],
               default: 'qa'
             },
             body: {
@@ -157,7 +176,7 @@ For merchant-mid header: Set DEFAULT_MERCHANT_ID env var or pass merchantId para
             environment: {
               type: 'string',
               description: 'Filter by environment availability',
-              enum: ['qa', 'dev', 'local'],
+              enum: ['qa', 'dev', 'local', 'sandbox'],
               default: 'qa'
             },
             showKeywords: {
@@ -167,7 +186,9 @@ For merchant-mid header: Set DEFAULT_MERCHANT_ID env var or pass merchantId para
             }
           }
         }
-      }
+      },
+      // Kafka tools for os-worker debugging
+      ...kafkaToolDefinitions
     ]
   };
 });
@@ -194,6 +215,23 @@ server.setRequestHandler(CallToolRequestSchema, async (request: CallToolRequest)
 
       case 'list_services':
         result = listServicesTool(args as unknown as ListServicesInput);
+        break;
+
+      // Kafka tools
+      case 'kafka_list_topics':
+        result = await kafkaListTopics(args as unknown as KafkaListTopicsInput);
+        break;
+
+      case 'kafka_describe_topic':
+        result = await kafkaDescribeTopic(args as unknown as KafkaDescribeTopicInput);
+        break;
+
+      case 'kafka_read_messages':
+        result = await kafkaReadMessages(args as unknown as KafkaReadMessagesInput);
+        break;
+
+      case 'kafka_consumer_groups':
+        result = await kafkaConsumerGroups(args as unknown as KafkaConsumerGroupsInput);
         break;
 
       default:

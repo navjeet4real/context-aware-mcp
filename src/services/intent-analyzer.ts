@@ -3,6 +3,18 @@ import { extractIds, type ParsedId } from '../utils/id-parser.js';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH';
 
+// Kafka-specific operation types
+export type KafkaOperation = 'list' | 'describe' | 'read' | 'consume' | 'produce';
+
+// Kafka operation keywords for intent detection
+const KAFKA_OPERATION_KEYWORDS: Record<KafkaOperation, string[]> = {
+  list: ['list', 'show', 'all', 'topics'],
+  describe: ['describe', 'info', 'details', 'metadata', 'partitions'],
+  read: ['read', 'get', 'fetch', 'messages', 'view'],
+  consume: ['consume', 'consumer', 'group', 'lag', 'offset'],
+  produce: ['produce', 'publish', 'send', 'write'],
+};
+
 export interface AnalyzedIntent {
   service: string | null;
   environment: Environment;
@@ -163,7 +175,62 @@ export function getAvailableServices(environment: Environment): string[] {
       if (config.localOnly && environment !== 'local') {
         return false;
       }
+      // Kafka service doesn't have REST URLs but is always available
+      if (config.type === 'kafka') {
+        return true;
+      }
       return config.urls[environment] !== undefined;
     })
     .map(([name]) => name);
+}
+
+// Detect Kafka-specific operation from query
+export function detectKafkaOperation(query: string): KafkaOperation | null {
+  const lowerQuery = query.toLowerCase();
+
+  for (const [operation, keywords] of Object.entries(KAFKA_OPERATION_KEYWORDS) as [KafkaOperation, string[]][]) {
+    for (const keyword of keywords) {
+      const regex = new RegExp(`\\b${keyword}\\b`, 'i');
+      if (regex.test(lowerQuery)) {
+        return operation;
+      }
+    }
+  }
+
+  return null;
+}
+
+// Check if query is Kafka-related
+export function isKafkaQuery(query: string): boolean {
+  const lowerQuery = query.toLowerCase();
+  const kafkaKeywords = ['kafka', 'topic', 'topics', 'message', 'messages', 'event', 'events',
+    'consumer', 'producer', 'partition', 'partitions', 'offset', 'offsets', 'lag', 'consumer group'];
+
+  for (const keyword of kafkaKeywords) {
+    const regex = new RegExp(`\\b${keyword}\\b`, 'i');
+    if (regex.test(lowerQuery)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+// Extract topic name from query
+export function extractTopicName(query: string): string | null {
+  // Common patterns for topic names
+  const patterns = [
+    /(?:topic|from|in)\s+['""]?([a-zA-Z0-9_.-]+)['""]?/i,
+    /['""]([a-zA-Z0-9_.-]+)['""]?\s+topic/i,
+    /topic[:\s]+['""]?([a-zA-Z0-9_.-]+)['""]?/i,
+  ];
+
+  for (const pattern of patterns) {
+    const match = query.match(pattern);
+    if (match) {
+      return match[1];
+    }
+  }
+
+  return null;
 }
