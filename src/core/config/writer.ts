@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { EnvironmentSchema } from './schema.js';
 import type { McpConfig, ServiceConfig } from './types.js';
 
 export function writeConfig(configPath: string, config: McpConfig): void {
@@ -38,6 +39,7 @@ export function removeService(config: McpConfig, name: string): McpConfig {
 }
 
 export function addEnvironment(config: McpConfig, serviceName: string, envName: string, url: string): McpConfig {
+  EnvironmentSchema.parse({ url });
   const service = config.services[serviceName];
   if (!service) {
     throw new Error(`Service '${serviceName}' not found. Available: ${Object.keys(config.services).join(', ')}`);

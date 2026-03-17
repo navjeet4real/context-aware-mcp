@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { readConfig, resolveConfigPath } from '../../../src/core/config/reader.js';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { readConfig, resolveConfigPath, readConfigOrExit } from '../../../src/core/config/reader.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -39,6 +39,22 @@ describe('resolveConfigPath', () => {
     vi.mocked(fs.existsSync).mockReturnValue(false);
     expect(resolveConfigPath()).toBeNull();
   });
+
+  it('uses explicit configFlag when file exists', () => {
+    vi.mocked(fs.existsSync).mockReturnValue(true);
+    expect(resolveConfigPath('/explicit/mcp-config.json')).toBe('/explicit/mcp-config.json');
+  });
+
+  it('returns null when configFlag file does not exist', () => {
+    vi.mocked(fs.existsSync).mockReturnValue(false);
+    expect(resolveConfigPath('/missing/mcp-config.json')).toBeNull();
+  });
+
+  it('falls back to global config path', () => {
+    const globalPath = path.join(os.homedir(), '.config', 'context-aware-mcp', 'mcp-config.json');
+    vi.mocked(fs.existsSync).mockImplementation((p) => String(p) === globalPath);
+    expect(resolveConfigPath()).toBe(globalPath);
+  });
 });
 
 describe('readConfig', () => {
@@ -63,5 +79,31 @@ describe('readConfig', () => {
     vi.mocked(fs.existsSync).mockReturnValue(true);
     vi.mocked(fs.readFileSync).mockReturnValue(JSON.stringify({ version: '1.0', services: { bad: { keywords: [] } } }));
     expect(() => readConfig('/fake/mcp-config.json')).toThrow();
+  });
+});
+
+describe('readConfigOrExit', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    delete process.env.MCP_CONFIG_PATH;
+  });
+
+  it('returns config and path when config exists', () => {
+    vi.mocked(fs.existsSync).mockReturnValue(true);
+    vi.mocked(fs.readFileSync).mockReturnValue(VALID_CONFIG);
+    const result = readConfigOrExit('/fake/mcp-config.json');
+    expect(result.configPath).toBe('/fake/mcp-config.json');
+    expect(result.config.services['test-service']).toBeDefined();
+  });
+
+  it('calls process.exit(1) when no config found', () => {
+    vi.mocked(fs.existsSync).mockReturnValue(false);
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    readConfigOrExit();
+    expect(exitSpy).toHaveBeenCalledWith(1);
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('No mcp-config.json found'));
+    exitSpy.mockRestore();
+    errorSpy.mockRestore();
   });
 });

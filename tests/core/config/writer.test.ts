@@ -60,6 +60,41 @@ describe('addEnvironment', () => {
     const updated = addEnvironment(config, 'os-pay', 'qa', 'https://qa.example.com');
     expect(updated.services['os-pay'].environments.qa.url).toBe('https://qa.example.com');
   });
+
+  it('throws on invalid URL', () => {
+    const config = {
+      ...BASE_CONFIG,
+      services: { 'os-pay': { keywords: ['pay'], idPrefixes: [], type: 'rest' as const, localOnly: false, environments: {} } },
+    };
+    expect(() => addEnvironment(config, 'os-pay', 'qa', 'not-a-url')).toThrow();
+  });
+
+  it('throws on unknown service', () => {
+    expect(() => addEnvironment(BASE_CONFIG, 'os-nope', 'qa', 'https://qa.example.com')).toThrow("Service 'os-nope' not found");
+  });
+});
+
+describe('removeEnvironment', () => {
+  it('removes an existing environment', () => {
+    const config = {
+      ...BASE_CONFIG,
+      services: { 'os-pay': { keywords: ['pay'], idPrefixes: [], type: 'rest' as const, localOnly: false, environments: { qa: { url: 'https://qa.example.com' } } } },
+    };
+    const updated = removeEnvironment(config, 'os-pay', 'qa');
+    expect(updated.services['os-pay'].environments.qa).toBeUndefined();
+  });
+
+  it('throws on unknown service', () => {
+    expect(() => removeEnvironment(BASE_CONFIG, 'os-nope', 'qa')).toThrow("Service 'os-nope' not found");
+  });
+
+  it('throws on unknown environment', () => {
+    const config = {
+      ...BASE_CONFIG,
+      services: { 'os-pay': { keywords: ['pay'], idPrefixes: [], type: 'rest' as const, localOnly: false, environments: {} } },
+    };
+    expect(() => removeEnvironment(config, 'os-pay', 'qa')).toThrow("Environment 'qa' not found");
+  });
 });
 
 describe('setSwaggerPath', () => {
@@ -70,6 +105,10 @@ describe('setSwaggerPath', () => {
     };
     const updated = setSwaggerPath(config, 'os-pay', '/docs/swagger');
     expect(updated.services['os-pay'].swaggerPath).toBe('/docs/swagger');
+  });
+
+  it('throws on unknown service', () => {
+    expect(() => setSwaggerPath(BASE_CONFIG, 'os-nope', '/docs')).toThrow("Service 'os-nope' not found");
   });
 });
 
