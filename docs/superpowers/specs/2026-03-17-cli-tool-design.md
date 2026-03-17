@@ -40,7 +40,6 @@ context-aware-mcp/
 │   │   │   ├── reader.ts            # Reads mcp-config.json at runtime
 │   │   │   ├── writer.ts            # Writes/updates mcp-config.json
 │   │   │   ├── schema.ts            # Zod schema for config validation
-│   │   │   ├── migrate.ts           # Migrates hardcoded services.ts → JSON
 │   │   │   └── types.ts             # Config type definitions
 │   │   └── index.ts                 # Core barrel export
 │   ├── cli/                         # CLI layer
@@ -66,13 +65,13 @@ context-aware-mcp/
 │   ├── services/                    # Existing (api-client, intent-analyzer, etc.)
 │   ├── tools/                       # Existing MCP tools
 │   └── utils/                       # Existing utils
-├── bin/
-│   └── context-aware-mcp.ts         # Thin shim → src/cli/index.ts
 ├── mcp-config.json                  # Generated config (gitignored for users)
 ├── mcp-config.schema.json           # JSON Schema for IDE autocompletion
 ├── package.json
 └── tsconfig.json
 ```
+
+Note: No `bin/` shim directory — `package.json` `bin` field points directly to `./dist/cli/index.js` which has the `#!/usr/bin/env node` shebang.
 
 ### Boundary Rule
 
@@ -88,7 +87,6 @@ context-aware-mcp/
   "version": "1.0",
   "defaults": {
     "environment": "qa",
-    "merchantId": "",
     "swaggerPath": "/api/docs-json"
   },
   "services": {
@@ -96,12 +94,27 @@ context-aware-mcp/
       "keywords": ["order", "checkout", "cart", "discount", "payment", "shipping"],
       "idPrefixes": ["ordr_"],
       "swaggerPath": "/api/docs-json",
+      "type": "rest",
+      "localOnly": false,
       "environments": {
         "local": { "url": "http://localhost:3001" },
         "qa": { "url": "https://qa-os-order.dev.gokwik.io" },
         "dev": { "url": "https://dev-os-order.dev.gokwik.io" },
         "sandbox": { "url": "https://sandbox-os-order.dev.gokwik.io" }
       }
+    },
+    "os-worker": {
+      "keywords": ["worker", "job", "queue", "task", "sync"],
+      "type": "rest",
+      "localOnly": true,
+      "environments": {
+        "local": { "url": "http://localhost:3005" }
+      }
+    },
+    "kafka": {
+      "keywords": ["kafka", "topic", "message", "consumer", "producer"],
+      "type": "kafka",
+      "environments": {}
     }
   },
   "environmentKeywords": {
@@ -111,6 +124,7 @@ context-aware-mcp/
     "sandbox": ["from sandbox", "in sandbox", "sandbox environment"]
   },
   "kafka": {
+    "clientId": "context-aware-mcp",
     "brokers": ["localhost:9092"],
     "ssl": false,
     "sasl": null
@@ -121,11 +135,15 @@ context-aware-mcp/
 ### Design Decisions
 
 - **`defaults.swaggerPath`** — services inherit unless they override
+- **`type` field** — `"rest"` (default) or `"kafka"` distinguishes service types. Kafka service has no environments/URLs.
+- **`localOnly` field** — when `true`, service only appears in local environment (e.g., `os-worker`)
 - **`environmentKeywords`** — configurable, users can add `"staging"` or `"prod"`
-- **Secrets stay in `.env`** — Kafka SASL credentials, merchant IDs, API keys
+- **`kafka.clientId`** — Kafka client identifier (was missing from original design)
+- **Secrets stay in `.env`** — Kafka SASL credentials, merchant IDs, API keys. `merchantId` is NOT in config — it comes from `DEFAULT_MERCHANT_ID` env var or MCP tool parameter.
 - **Validated with Zod** at startup and by `validate` command
 - **JSON Schema** provided for IDE autocompletion
 - **`version` field** for future config format migrations
+- **`Environment` becomes `string`** — the static `type Environment = 'local' | 'qa' | 'dev' | 'sandbox'` union is replaced by dynamic `string` with runtime Zod validation. This affects all files that import the `Environment` type.
 
 ### Config Resolution Order (server)
 
@@ -140,21 +158,30 @@ context-aware-mcp/
 
 Entry: `npx context-aware-mcp <command>` or `context-aware-mcp <command>` (global install)
 
+### Global Options
+
+| Option | Description |
+|--------|-------------|
+| `--config <path>` | Path to mcp-config.json (overrides default resolution) |
+| `--version` | Show version |
+| `--help` | Show help |
+
 ### Command Reference
 
 | Command | Flags Mode | Interactive Mode |
 |---------|-----------|-----------------|
 | `init` | `--template openstore\|blank` | Wizard: project name, default env, include examples? |
-| `add-service` | `--name --keywords --id-prefixes --swagger-path` | Wizard: name → keywords → prefixes → swagger → add envs? |
+| `add-service` | `--name --keywords --id-prefixes --swagger-path --type --local-only` | Wizard: name → type → keywords → prefixes → swagger → localOnly? → add envs? |
 | `add-env` | `--service --env --url` | Wizard: pick service → env name → URL |
-| `set-swagger` | `--service --env --path` | Wizard: pick service → pick env (or all) → path |
+| `set-swagger` | `--service --path` | Wizard: pick service → swagger path |
 | `remove-service` | `--name` | Wizard: pick service → confirm |
 | `remove-env` | `--service --env` | Wizard: pick service → pick env → confirm |
 | `list` | `--service --json` | Pretty-printed table output |
 | `build` | `--watch` | Compiles TypeScript, shows spinner |
 | `install` | `--scope project\|user --target claude\|vscode\|all` | Wizard: pick scope → pick target |
 | `validate` | (none needed) | Validates mcp-config.json, reports errors |
-| `migrate` | (none needed) | One-time: reads old services.ts + .env → generates mcp-config.json |
+
+Note: `install --scope project` writes to `.mcp.json` (Claude) or `.vscode/mcp.json` (VS Code). `--scope user` writes to `~/.claude.json` (Claude).
 
 ### Dual-Mode Pattern
 
@@ -211,14 +238,22 @@ Supports `--target claude` (`.mcp.json` / `~/.claude.json`) and `--target vscode
 |------|--------|
 | `src/config/services.ts` | **Deleted** — replaced by `core/config/` |
 | `src/index.ts` | **Moved** to `src/server/index.ts`, reads JSON config |
-| `src/services/intent-analyzer.ts` | Accepts services object as parameter (dependency injection) |
-| `src/services/api-client.ts` | Receives base URL from config |
-| `src/services/kafka-client.ts` | Reads kafka config from JSON |
-| `src/tools/*.ts` | Receive config via DI instead of importing SERVICES |
+| `src/services/intent-analyzer.ts` | Accepts services object as parameter (DI). `Environment` type becomes `string`. |
+| `src/services/swagger-cache.ts` | Receives config via DI. Resolves `swaggerPath` per-service with fallback to `defaults.swaggerPath`. No longer imports `SWAGGER_ENDPOINT` constant. |
+| `src/services/api-client.ts` | Receives base URL from config. `Environment` type becomes `string`. |
+| `src/services/kafka-client.ts` | Reads kafka config (including `clientId`) from JSON config instead of env vars |
+| `src/utils/id-parser.ts` | Derives `ID_PREFIX_TO_RESOURCE` map and regex from config's `idPrefixes` at runtime instead of hardcoded values. Makes the framework generic. |
+| `src/tools/*.ts` | Receive config via DI instead of importing SERVICES. `Environment` type becomes `string`. |
+
+### Type Migration: `Environment`
+
+The static `type Environment = 'local' | 'qa' | 'dev' | 'sandbox'` is replaced by `string` throughout the codebase. Validation moves from compile-time to runtime via Zod — the set of valid environments is derived from the config's `services[name].environments` keys and `environmentKeywords` keys. Every function signature that takes `Environment` will be updated to `string`.
 
 ### Migration Path
 
-`context-aware-mcp migrate` reads old `src/config/services.ts` + `.env` and generates equivalent `mcp-config.json`. One-time helper for existing users.
+The `init --template openstore` command generates a `mcp-config.json` pre-filled with all 8 OpenStore services, effectively serving as the migration. There is no separate `migrate` command — the template IS the migration. Existing users run `context-aware-mcp init --template openstore`, review the generated config, and adjust as needed.
+
+This is simpler and more reliable than parsing TypeScript source at runtime. The `urls.qa` property in the old config maps to `environments.qa.url` in the new format.
 
 ---
 
@@ -310,15 +345,46 @@ Supports `--target claude` (`.mcp.json` / `~/.claude.json`) and `--target vscode
 ### Validation (Zod)
 
 ```typescript
+const EnvironmentSchema = z.object({
+  url: z.string().url("Must be a valid URL")
+});
+
 const ServiceSchema = z.object({
   keywords: z.array(z.string()).min(1, "At least one keyword required"),
   idPrefixes: z.array(z.string()).optional().default([]),
   swaggerPath: z.string().optional(),
-  environments: z.record(z.string(), z.object({
-    url: z.string().url("Must be a valid URL")
-  })).refine(obj => Object.keys(obj).length > 0, "At least one environment required")
+  type: z.enum(["rest", "kafka"]).optional().default("rest"),
+  localOnly: z.boolean().optional().default(false),
+  environments: z.record(z.string(), EnvironmentSchema).default({})
+});
+
+const DefaultsSchema = z.object({
+  environment: z.string().default("qa"),
+  swaggerPath: z.string().default("/api/docs-json")
+});
+
+const KafkaSchema = z.object({
+  clientId: z.string().default("context-aware-mcp"),
+  brokers: z.array(z.string()).default(["localhost:9092"]),
+  ssl: z.boolean().default(false),
+  sasl: z.object({
+    mechanism: z.enum(["plain", "scram-sha-256", "scram-sha-512"]),
+    username: z.string(),
+    password: z.string()
+  }).nullable().default(null)
+});
+
+const ConfigSchema = z.object({
+  $schema: z.string().optional(),
+  version: z.string(),
+  defaults: DefaultsSchema.default({}),
+  services: z.record(z.string(), ServiceSchema).default({}),
+  environmentKeywords: z.record(z.string(), z.array(z.string())).default({}),
+  kafka: KafkaSchema.optional()
 });
 ```
+
+Note: `environments` on `ServiceSchema` allows empty `{}` for kafka-type services. REST services should have at least one environment — this is validated at the command level (not schema level) to allow incremental config building.
 
 ---
 
