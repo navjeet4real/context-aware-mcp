@@ -1,12 +1,12 @@
 import { callApi as callApiService, type ApiResponse } from '../services/api-client.js';
-import { SERVICES, type Environment } from '../config/services.js';
+import type { McpConfig } from '../core/config/types.js';
 import type { HttpMethod } from '../services/intent-analyzer.js';
 
 export interface CallApiInput {
   service: string;
   endpoint: string;
   method?: HttpMethod;
-  environment?: Environment;
+  environment?: string;
   body?: unknown;
   headers?: Record<string, string>;
   merchantId?: string;
@@ -14,22 +14,22 @@ export interface CallApiInput {
 
 export interface CallApiResult extends ApiResponse {
   service: string;
-  environment: Environment;
+  environment: string;
 }
 
-export async function callApiTool(input: CallApiInput): Promise<CallApiResult> {
+export async function callApiTool(input: CallApiInput, config: McpConfig): Promise<CallApiResult> {
   const {
     service,
     endpoint,
     method = 'GET',
-    environment = 'qa',
+    environment = config.defaults.environment,
     body,
     headers,
     merchantId
   } = input;
 
   // Validate service
-  const serviceConfig = SERVICES[service];
+  const serviceConfig = config.services[service];
   if (!serviceConfig) {
     return {
       service,
@@ -42,12 +42,12 @@ export async function callApiTool(input: CallApiInput): Promise<CallApiResult> {
       requestUrl: '',
       requestMethod: method,
       timing: 0,
-      error: `Unknown service: ${service}. Available: ${Object.keys(SERVICES).join(', ')}`
+      error: `Unknown service: ${service}. Available: ${Object.keys(config.services).join(', ')}`
     };
   }
 
   // Validate environment
-  if (!serviceConfig.urls[environment]) {
+  if (!serviceConfig.environments[environment]) {
     return {
       service,
       environment,
@@ -59,7 +59,7 @@ export async function callApiTool(input: CallApiInput): Promise<CallApiResult> {
       requestUrl: '',
       requestMethod: method,
       timing: 0,
-      error: `Service ${service} not available in ${environment}. Available: ${Object.keys(serviceConfig.urls).join(', ')}`
+      error: `Service ${service} not available in ${environment}. Available: ${Object.keys(serviceConfig.environments).join(', ')}`
     };
   }
 
@@ -72,7 +72,7 @@ export async function callApiTool(input: CallApiInput): Promise<CallApiResult> {
     body,
     headers,
     merchantId
-  });
+  }, config);
 
   return {
     ...response,

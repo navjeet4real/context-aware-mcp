@@ -1,4 +1,5 @@
 import { getKafkaClient, TopicMetadata, KafkaMessageResult, ConsumerGroupInfo, ConsumerGroupOffset } from '../services/kafka-client.js';
+import type { McpConfig } from '../core/config/types.js';
 
 // Tool input interfaces
 export interface KafkaListTopicsInput {
@@ -129,9 +130,17 @@ export const kafkaToolDefinitions = [
 ];
 
 // Tool implementations
-export async function kafkaListTopics(input: KafkaListTopicsInput): Promise<KafkaListTopicsResult> {
+export async function kafkaListTopics(input: KafkaListTopicsInput, config: McpConfig): Promise<KafkaListTopicsResult> {
+  if (!config.kafka) {
+    return {
+      success: false,
+      topics: [],
+      count: 0,
+      error: 'Kafka not configured',
+    };
+  }
   try {
-    const client = getKafkaClient();
+    const client = getKafkaClient(config.kafka);
     const topics = await client.listTopics(input.pattern);
 
     return {
@@ -151,9 +160,15 @@ export async function kafkaListTopics(input: KafkaListTopicsInput): Promise<Kafk
   }
 }
 
-export async function kafkaDescribeTopic(input: KafkaDescribeTopicInput): Promise<KafkaDescribeTopicResult> {
+export async function kafkaDescribeTopic(input: KafkaDescribeTopicInput, config: McpConfig): Promise<KafkaDescribeTopicResult> {
+  if (!config.kafka) {
+    return {
+      success: false,
+      error: 'Kafka not configured',
+    };
+  }
   try {
-    const client = getKafkaClient();
+    const client = getKafkaClient(config.kafka);
     const topic = await client.describeTopic(input.topic);
 
     if (!topic) {
@@ -178,9 +193,18 @@ export async function kafkaDescribeTopic(input: KafkaDescribeTopicInput): Promis
   }
 }
 
-export async function kafkaReadMessages(input: KafkaReadMessagesInput): Promise<KafkaReadMessagesResult> {
+export async function kafkaReadMessages(input: KafkaReadMessagesInput, config: McpConfig): Promise<KafkaReadMessagesResult> {
+  if (!config.kafka) {
+    return {
+      success: false,
+      messages: [],
+      count: 0,
+      topic: input.topic,
+      error: 'Kafka not configured',
+    };
+  }
   try {
-    const client = getKafkaClient();
+    const client = getKafkaClient(config.kafka);
     const limit = Math.min(input.limit || 10, 100); // Cap at 100 messages
 
     const messages = await client.readMessages(
@@ -207,9 +231,15 @@ export async function kafkaReadMessages(input: KafkaReadMessagesInput): Promise<
   }
 }
 
-export async function kafkaConsumerGroups(input: KafkaConsumerGroupsInput): Promise<KafkaConsumerGroupsResult> {
+export async function kafkaConsumerGroups(input: KafkaConsumerGroupsInput, config: McpConfig): Promise<KafkaConsumerGroupsResult> {
+  if (!config.kafka) {
+    return {
+      success: false,
+      error: 'Kafka not configured',
+    };
+  }
   try {
-    const client = getKafkaClient();
+    const client = getKafkaClient(config.kafka);
 
     // If groupId and topic provided, get specific offsets
     if (input.groupId && input.topic) {

@@ -1,8 +1,8 @@
-import { SERVICES, type Environment } from '../config/services.js';
+import type { McpConfig } from '../core/config/types.js';
 import { getAvailableServices } from '../services/intent-analyzer.js';
 
 export interface ListServicesInput {
-  environment?: Environment;
+  environment?: string;
   showKeywords?: boolean;
 }
 
@@ -15,31 +15,27 @@ export interface ServiceInfo {
 }
 
 export interface ListServicesResult {
-  environment: Environment;
+  environment: string;
   services: ServiceInfo[];
-  environmentKeywords: {
-    qa: string[];
-    dev: string[];
-    local: string[];
-  };
+  environmentKeywords: Record<string, string[]>;
 }
 
-export function listServicesTool(input: ListServicesInput = {}): ListServicesResult {
-  const { environment = 'qa', showKeywords = true } = input;
+export function listServicesTool(input: ListServicesInput = {}, config: McpConfig): ListServicesResult {
+  const { environment = config.defaults.environment, showKeywords = true } = input;
 
-  const availableServiceNames = getAvailableServices(environment);
+  const availableServiceNames = getAvailableServices(environment, config);
 
   const services: ServiceInfo[] = availableServiceNames.map(name => {
-    const config = SERVICES[name];
+    const serviceConfig = config.services[name];
     const serviceInfo: ServiceInfo = {
       name,
-      url: config.urls[environment]!,
-      localOnly: config.localOnly || false
+      url: serviceConfig.environments[environment]?.url ?? '',
+      localOnly: serviceConfig.localOnly || false
     };
 
     if (showKeywords) {
-      serviceInfo.keywords = config.keywords;
-      serviceInfo.idPrefixes = config.idPrefixes;
+      serviceInfo.keywords = serviceConfig.keywords;
+      serviceInfo.idPrefixes = serviceConfig.idPrefixes;
     }
 
     return serviceInfo;
@@ -48,10 +44,6 @@ export function listServicesTool(input: ListServicesInput = {}): ListServicesRes
   return {
     environment,
     services,
-    environmentKeywords: {
-      qa: ['from qa', 'in qa', 'qa environment'],
-      dev: ['from dev', 'in dev', 'development'],
-      local: ['from local', 'locally', 'localhost']
-    }
+    environmentKeywords: config.environmentKeywords
   };
 }

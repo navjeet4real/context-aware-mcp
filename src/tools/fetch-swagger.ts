@@ -1,9 +1,9 @@
 import { fetchSwagger as fetchSwaggerFromCache, listEndpoints, clearCache, getCacheStats } from '../services/swagger-cache.js';
-import { SERVICES, type Environment } from '../config/services.js';
+import type { McpConfig } from '../core/config/types.js';
 
 export interface FetchSwaggerInput {
   service: string;
-  environment?: Environment;
+  environment?: string;
   listPaths?: boolean;
   clearCache?: boolean;
 }
@@ -11,7 +11,7 @@ export interface FetchSwaggerInput {
 export interface FetchSwaggerResult {
   success: boolean;
   service: string;
-  environment: Environment;
+  environment: string;
   serviceUrl: string | null;
   swagger?: {
     title: string;
@@ -32,8 +32,8 @@ export interface FetchSwaggerResult {
   };
 }
 
-export async function fetchSwaggerTool(input: FetchSwaggerInput): Promise<FetchSwaggerResult> {
-  const { service, environment = 'qa', listPaths = false, clearCache: shouldClearCache = false } = input;
+export async function fetchSwaggerTool(input: FetchSwaggerInput, config: McpConfig): Promise<FetchSwaggerResult> {
+  const { service, environment = config.defaults.environment, listPaths = false, clearCache: shouldClearCache = false } = input;
 
   // Handle cache clear request
   if (shouldClearCache) {
@@ -48,21 +48,21 @@ export async function fetchSwaggerTool(input: FetchSwaggerInput): Promise<FetchS
   }
 
   // Validate service
-  const serviceConfig = SERVICES[service];
+  const serviceConfig = config.services[service];
   if (!serviceConfig) {
     return {
       success: false,
       service,
       environment,
       serviceUrl: null,
-      error: `Unknown service: ${service}. Available: ${Object.keys(SERVICES).join(', ')}`
+      error: `Unknown service: ${service}. Available: ${Object.keys(config.services).join(', ')}`
     };
   }
 
   // Check environment availability
-  const serviceUrl = serviceConfig.urls[environment];
+  const serviceUrl = serviceConfig.environments[environment]?.url || null;
   if (!serviceUrl) {
-    const availableEnvs = Object.keys(serviceConfig.urls).join(', ');
+    const availableEnvs = Object.keys(serviceConfig.environments).join(', ');
     return {
       success: false,
       service,
@@ -73,14 +73,14 @@ export async function fetchSwaggerTool(input: FetchSwaggerInput): Promise<FetchS
   }
 
   // Fetch swagger
-  const spec = await fetchSwaggerFromCache(service, environment);
+  const spec = await fetchSwaggerFromCache(service, environment, config);
   if (!spec) {
     return {
       success: false,
       service,
       environment,
       serviceUrl,
-      error: `Failed to fetch swagger from ${serviceUrl}/api/docs-json`
+      error: `Failed to fetch swagger from ${serviceUrl}${serviceConfig.swaggerPath ?? config.defaults.swaggerPath}`
     };
   }
 

@@ -1,7 +1,7 @@
 import { analyzeIntent, type AnalyzedIntent, type HttpMethod } from '../services/intent-analyzer.js';
 import { fetchSwagger, listEndpoints, type EndpointInfo } from '../services/swagger-cache.js';
 import { callApi, type ApiResponse } from '../services/api-client.js';
-import { SERVICES, type Environment } from '../config/services.js';
+import type { McpConfig } from '../core/config/types.js';
 
 export interface SmartApiCallInput {
   query: string;
@@ -21,23 +21,23 @@ export interface SmartApiCallResult {
   suggestion?: string;
 }
 
-export async function smartApiCall(input: SmartApiCallInput): Promise<SmartApiCallResult> {
+export async function smartApiCall(input: SmartApiCallInput, config: McpConfig): Promise<SmartApiCallResult> {
   const { query, body, headers, autoExecute = true } = input;
 
   // Analyze the intent
-  const intent = analyzeIntent(query);
+  const intent = analyzeIntent(query, config);
 
   // If no service detected, return with suggestions
   if (!intent.service) {
     return {
       intent,
       serviceUrl: null,
-      suggestion: buildNoServiceSuggestion(intent)
+      suggestion: buildNoServiceSuggestion(intent, config)
     };
   }
 
   // Check if service is available in requested environment
-  const serviceConfig = SERVICES[intent.service];
+  const serviceConfig = config.services[intent.service];
   if (serviceConfig.localOnly && intent.environment !== 'local') {
     return {
       intent,
@@ -46,7 +46,7 @@ export async function smartApiCall(input: SmartApiCallInput): Promise<SmartApiCa
     };
   }
 
-  const serviceUrl = serviceConfig.urls[intent.environment] || null;
+  const serviceUrl = serviceConfig.environments[intent.environment]?.url || null;
   if (!serviceUrl) {
     return {
       intent,
@@ -56,7 +56,7 @@ export async function smartApiCall(input: SmartApiCallInput): Promise<SmartApiCa
   }
 
   // Fetch swagger spec
-  const swagger = await fetchSwagger(intent.service, intent.environment);
+  const swagger = await fetchSwagger(intent.service, intent.environment, config);
   const swaggerResult = {
     available: !!swagger,
     matchingEndpoints: swagger ? findMatchingEndpoints(swagger, intent) : undefined
@@ -74,7 +74,7 @@ export async function smartApiCall(input: SmartApiCallInput): Promise<SmartApiCa
       body,
       headers,
       merchantId: intent.merchantId
-    });
+    }, config);
   }
 
   return {
@@ -105,8 +105,8 @@ function findMatchingEndpoints(swagger: unknown, intent: AnalyzedIntent): Endpoi
   }).slice(0, 10); // Limit results
 }
 
-function buildNoServiceSuggestion(intent: AnalyzedIntent): string {
-  const availableServices = Object.keys(SERVICES).join(', ');
+function buildNoServiceSuggestion(intent: AnalyzedIntent, config: McpConfig): string {
+  const availableServices = Object.keys(config.services).join(', ');
   return `Could not determine which service to use. Detected keywords: ${intent.matchedKeywords.length > 0 ? intent.matchedKeywords.join(', ') : 'none'}. Available services: ${availableServices}. Try including specific keywords like "order", "product", "inventory", etc.`;
 }
 
