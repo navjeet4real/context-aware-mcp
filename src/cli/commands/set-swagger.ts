@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import { readConfigOrExit } from '../../core/config/reader.js';
 import { writeConfig, setSwaggerPath } from '../../core/config/writer.js';
+import { setSwaggerPrompt } from '../prompts/set-swagger.js';
 
 export function registerSetSwaggerCommand(program: Command): void {
   program
@@ -9,14 +10,25 @@ export function registerSetSwaggerCommand(program: Command): void {
     .option('--service <service>', 'Service name')
     .option('--path <path>', 'Swagger path')
     .action(async (options) => {
-      if (!options.service || !options.path) {
-        console.error('Required: --service and --path');
-        process.exit(1);
+      const { config, configPath } = readConfigOrExit(program.opts().config);
+
+      let service: string;
+      let swaggerPath: string;
+
+      if (options.service && options.path) {
+        service = options.service;
+        swaggerPath = options.path;
+      } else {
+        const result = await setSwaggerPrompt(config, {
+          service: options.service,
+          path: options.path,
+        });
+        service = result.service;
+        swaggerPath = result.path;
       }
 
-      const { config, configPath } = readConfigOrExit(program.opts().config);
-      const updated = setSwaggerPath(config, options.service, options.path);
+      const updated = setSwaggerPath(config, service, swaggerPath);
       writeConfig(configPath, updated);
-      console.log(`Set swagger path for '${options.service}' to '${options.path}'.`);
+      console.log(`Set swagger path for '${service}' to '${swaggerPath}'.`);
     });
 }

@@ -2,6 +2,7 @@ import type { Command } from 'commander';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getOpenstoreTemplate } from '../templates/openstore.js';
+import { initPrompt } from '../prompts/init.js';
 import type { McpConfig } from '../../core/config/types.js';
 
 const BLANK_CONFIG: McpConfig = {
@@ -19,7 +20,7 @@ export function registerInitCommand(program: Command): void {
   program
     .command('init')
     .description('Initialize a new mcp-config.json')
-    .option('--template <template>', 'Template to use (blank|openstore)', 'blank')
+    .option('--template <template>', 'Template to use (blank|openstore)')
     .action(async (options) => {
       const configPath = path.join(process.cwd(), 'mcp-config.json');
 
@@ -28,8 +29,9 @@ export function registerInitCommand(program: Command): void {
         process.exit(1);
       }
 
-      const template = options.template === 'openstore' ? getOpenstoreTemplate() : BLANK_CONFIG;
+      const templateName = options.template ?? (process.stdin.isTTY ? (await initPrompt()).template : 'blank');
+      const template = templateName === 'openstore' ? getOpenstoreTemplate() : BLANK_CONFIG;
       fs.writeFileSync(configPath, JSON.stringify(template, null, 2) + '\n', 'utf-8');
-      console.log(`Created mcp-config.json (${options.template} template)`);
+      console.log(`Created mcp-config.json (${templateName} template)`);
     });
 }

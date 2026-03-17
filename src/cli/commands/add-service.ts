@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import { readConfigOrExit } from '../../core/config/reader.js';
 import { writeConfig, addService } from '../../core/config/writer.js';
+import { addServicePrompt } from '../prompts/add-service.js';
 
 export function registerAddServiceCommand(program: Command): void {
   program
@@ -12,25 +13,36 @@ export function registerAddServiceCommand(program: Command): void {
     .option('--type <type>', 'Service type (rest|kafka)', 'rest')
     .option('--local-only', 'Mark as local-only', false)
     .action(async (options) => {
-      if (!options.name || !options.keywords) {
-        console.error('Required: --name and --keywords');
-        process.exit(1);
-      }
-
       const { config, configPath } = readConfigOrExit(program.opts().config);
 
-      const keywords = options.keywords.split(',').map((k: string) => k.trim()).filter(Boolean);
-      const idPrefixes = options.idPrefixes ? options.idPrefixes.split(',').map((k: string) => k.trim()).filter(Boolean) : [];
+      let name: string;
+      let keywords: string[];
+      let idPrefixes: string[];
+      let type: 'rest' | 'kafka';
+      let localOnly: boolean;
 
-      const updated = addService(config, options.name, {
-        keywords,
-        idPrefixes,
-        type: options.type as 'rest' | 'kafka',
-        localOnly: options.localOnly,
-        environments: {},
-      });
+      if (options.name && options.keywords) {
+        name = options.name;
+        keywords = options.keywords.split(',').map((k: string) => k.trim()).filter(Boolean);
+        idPrefixes = options.idPrefixes ? options.idPrefixes.split(',').map((k: string) => k.trim()).filter(Boolean) : [];
+        type = options.type as 'rest' | 'kafka';
+        localOnly = options.localOnly;
+      } else {
+        const result = await addServicePrompt({
+          name: options.name,
+          keywords: options.keywords ? options.keywords.split(',').map((k: string) => k.trim()) : undefined,
+          type: options.type !== 'rest' ? options.type : undefined,
+          localOnly: options.localOnly || undefined,
+        });
+        name = result.name;
+        keywords = result.keywords;
+        idPrefixes = result.idPrefixes;
+        type = result.type;
+        localOnly = result.localOnly;
+      }
 
+      const updated = addService(config, name, { keywords, idPrefixes, type, localOnly, environments: {} });
       writeConfig(configPath, updated);
-      console.log(`Added service '${options.name}'.`);
+      console.log(`Added service '${name}'.`);
     });
 }
