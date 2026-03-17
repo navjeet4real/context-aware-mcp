@@ -22,7 +22,9 @@ export function registerInitCommand(program: Command): void {
     .description('Initialize a new mcp-config.json')
     .option('--template <template>', 'Template to use (blank|openstore)')
     .action(async (options) => {
-      const configPath = path.join(process.cwd(), 'mcp-config.json');
+      const configPath = program.opts().config
+        ? path.resolve(program.opts().config)
+        : path.join(process.cwd(), 'mcp-config.json');
 
       if (fs.existsSync(configPath)) {
         console.error('mcp-config.json already exists. Delete it first or use add-service to modify.');

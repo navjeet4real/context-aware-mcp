@@ -9,6 +9,7 @@
   },
   "exports": {
     ".": "./dist/core/index.js",
+    "./cli": "./dist/cli/index.js",
     "./server": "./dist/server/index.js"
   },
   "files": ["dist", "mcp-config.schema.json", "README.md", "LICENSE"],
