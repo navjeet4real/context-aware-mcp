@@ -1,4 +1,4 @@
-import { SERVICES } from '../config/services.js';
+import type { McpConfig } from '../core/config/types.js';
 
 export interface ParsedId {
   id: string;
@@ -7,65 +7,51 @@ export interface ParsedId {
   resourceType: string | null;
 }
 
-const ID_PREFIX_TO_RESOURCE: Record<string, string> = {
-  'ordr_': 'orders',
-  'prod_': 'products',
-  'var_': 'variants',
-  'coll_': 'collections',
-  'inv_': 'inventory'
-};
+export function buildIdPrefixMap(config: McpConfig): { prefixToService: Record<string, string>; regex: RegExp } {
+  const prefixToService: Record<string, string> = {};
+  const allPrefixes: string[] = [];
 
-export function extractIds(text: string): ParsedId[] {
+  for (const [serviceName, serviceConfig] of Object.entries(config.services)) {
+    for (const prefix of serviceConfig.idPrefixes) {
+      prefixToService[prefix.toLowerCase()] = serviceName;
+      allPrefixes.push(prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    }
+  }
+
+  const regex = allPrefixes.length > 0
+    ? new RegExp(`\\b(${allPrefixes.join('|')})[\\w]+`, 'gi')
+    : /(?!)/; // never-matching regex if no prefixes
+
+  return { prefixToService, regex };
+}
+
+export function extractIds(text: string, config: McpConfig): ParsedId[] {
+  const { prefixToService, regex } = buildIdPrefixMap(config);
   const ids: ParsedId[] = [];
-
-  // Match IDs with known prefixes
-  const idPattern = /\b(ordr_|prod_|var_|coll_|inv_)[\w]+/gi;
-  const matches = text.match(idPattern) || [];
+  const matches = text.match(regex) || [];
 
   for (const match of matches) {
     const prefix = match.substring(0, match.indexOf('_') + 1).toLowerCase();
-    let service: string | null = null;
-
-    // Find which service this ID belongs to
-    for (const [serviceName, config] of Object.entries(SERVICES)) {
-      if (config.idPrefixes.some(p => p.toLowerCase() === prefix)) {
-        service = serviceName;
-        break;
-      }
-    }
-
     ids.push({
       id: match,
       prefix,
-      service,
-      resourceType: ID_PREFIX_TO_RESOURCE[prefix] || null
+      service: prefixToService[prefix] || null,
+      resourceType: null, // Deferred: S2 recommendation
     });
   }
 
   return ids;
 }
 
-export function getResourceTypeFromId(id: string): string | null {
-  for (const [prefix, resource] of Object.entries(ID_PREFIX_TO_RESOURCE)) {
-    if (id.toLowerCase().startsWith(prefix)) {
-      return resource;
-    }
-  }
-  return null;
-}
-
-export function getServiceFromId(id: string): string | null {
+export function getServiceFromId(id: string, config: McpConfig): string | null {
   const underscoreIndex = id.indexOf('_');
-  if (underscoreIndex === -1) {
-    return null;
-  }
+  if (underscoreIndex === -1) return null;
   const prefix = id.substring(0, underscoreIndex + 1).toLowerCase();
 
-  for (const [serviceName, config] of Object.entries(SERVICES)) {
-    if (config.idPrefixes.some(p => p.toLowerCase() === prefix)) {
+  for (const [serviceName, serviceConfig] of Object.entries(config.services)) {
+    if (serviceConfig.idPrefixes.some(p => p.toLowerCase() === prefix)) {
       return serviceName;
     }
   }
-
   return null;
 }

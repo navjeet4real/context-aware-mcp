@@ -1,5 +1,5 @@
-import { Kafka, Admin, Consumer, EachMessagePayload, KafkaMessage, logLevel } from 'kafkajs';
-import { getKafkaConfig } from '../config/services.js';
+import { Kafka, Admin, Consumer, EachMessagePayload, KafkaMessage, logLevel, type SASLOptions } from 'kafkajs';
+import type { KafkaConfig } from '../core/config/types.js';
 
 export interface TopicMetadata {
   name: string;
@@ -44,15 +44,19 @@ class KafkaClient {
   private kafka: Kafka | null = null;
   private admin: Admin | null = null;
   private isConnected: boolean = false;
+  private config: KafkaConfig;
+
+  constructor(config: KafkaConfig) {
+    this.config = config;
+  }
 
   private getKafkaInstance(): Kafka {
     if (!this.kafka) {
-      const config = getKafkaConfig();
       this.kafka = new Kafka({
-        clientId: config.clientId,
-        brokers: config.brokers,
-        ssl: config.ssl,
-        sasl: config.sasl,
+        clientId: this.config.clientId,
+        brokers: this.config.brokers,
+        ssl: this.config.ssl,
+        sasl: (this.config.sasl ?? undefined) as SASLOptions | undefined,
         logLevel: logLevel.WARN,
       });
     }
@@ -255,12 +259,12 @@ class KafkaClient {
   }
 }
 
-// Singleton instance
+// Singleton instance (keyed by config to support different configs)
 let kafkaClientInstance: KafkaClient | null = null;
 
-export const getKafkaClient = (): KafkaClient => {
+export const getKafkaClient = (config: KafkaConfig): KafkaClient => {
   if (!kafkaClientInstance) {
-    kafkaClientInstance = new KafkaClient();
+    kafkaClientInstance = new KafkaClient(config);
   }
   return kafkaClientInstance;
 };

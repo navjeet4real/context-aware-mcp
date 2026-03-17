@@ -1,4 +1,4 @@
-import { SERVICES, ENVIRONMENT_KEYWORDS, DEFAULT_ENVIRONMENT, type Environment } from '../config/services.js';
+import type { McpConfig } from '../core/config/types.js';
 import { extractIds, type ParsedId } from '../utils/id-parser.js';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH';
@@ -17,7 +17,7 @@ const KAFKA_OPERATION_KEYWORDS: Record<KafkaOperation, string[]> = {
 
 export interface AnalyzedIntent {
   service: string | null;
-  environment: Environment;
+  environment: string;
   method: HttpMethod;
   ids: ParsedId[];
   confidence: number;
@@ -34,20 +34,20 @@ const METHOD_KEYWORDS: Record<HttpMethod, string[]> = {
   PATCH: ['patch', 'partial update']
 };
 
-export function analyzeIntent(query: string): AnalyzedIntent {
+export function analyzeIntent(query: string, config: McpConfig): AnalyzedIntent {
   const lowerQuery = query.toLowerCase();
 
   // 1. Detect environment
-  const environment = detectEnvironment(lowerQuery);
+  const environment = detectEnvironment(lowerQuery, config);
 
   // 2. Extract IDs
-  const ids = extractIds(query);
+  const ids = extractIds(query, config);
 
   // 3. Detect HTTP method
   const method = detectMethod(lowerQuery);
 
   // 4. Find matching service
-  const { service, matchedKeywords, confidence } = detectService(lowerQuery, ids);
+  const { service, matchedKeywords, confidence } = detectService(lowerQuery, ids, config);
 
   // 5. Extract merchant ID if specified
   const merchantId = extractMerchantId(query);
@@ -67,15 +67,15 @@ export function analyzeIntent(query: string): AnalyzedIntent {
   };
 }
 
-function detectEnvironment(query: string): Environment {
-  for (const [env, keywords] of Object.entries(ENVIRONMENT_KEYWORDS) as [Environment, string[]][]) {
+function detectEnvironment(query: string, config: McpConfig): string {
+  for (const [env, keywords] of Object.entries(config.environmentKeywords)) {
     for (const keyword of keywords) {
       if (query.includes(keyword)) {
         return env;
       }
     }
   }
-  return DEFAULT_ENVIRONMENT;
+  return config.defaults.environment;
 }
 
 function detectMethod(query: string): HttpMethod {
@@ -91,7 +91,7 @@ function detectMethod(query: string): HttpMethod {
   return 'GET'; // Default to GET
 }
 
-function detectService(query: string, ids: ParsedId[]): { service: string | null; matchedKeywords: string[]; confidence: number } {
+function detectService(query: string, ids: ParsedId[], config: McpConfig): { service: string | null; matchedKeywords: string[]; confidence: number } {
   // First check if any ID directly indicates a service
   for (const id of ids) {
     if (id.service) {
@@ -106,10 +106,10 @@ function detectService(query: string, ids: ParsedId[]): { service: string | null
   // Then match keywords
   let bestMatch: { service: string; keywords: string[]; score: number } | null = null;
 
-  for (const [serviceName, config] of Object.entries(SERVICES)) {
+  for (const [serviceName, serviceConfig] of Object.entries(config.services)) {
     const matchedKeywords: string[] = [];
 
-    for (const keyword of config.keywords) {
+    for (const keyword of serviceConfig.keywords) {
       const regex = new RegExp(`\\b${keyword}\\b`, 'i');
       if (regex.test(query)) {
         matchedKeywords.push(keyword);
@@ -117,7 +117,7 @@ function detectService(query: string, ids: ParsedId[]): { service: string | null
     }
 
     if (matchedKeywords.length > 0) {
-      const score = matchedKeywords.length / config.keywords.length;
+      const score = matchedKeywords.length / serviceConfig.keywords.length;
       if (!bestMatch || score > bestMatch.score ||
           (score === bestMatch.score && matchedKeywords.length > bestMatch.keywords.length)) {
         bestMatch = { service: serviceName, keywords: matchedKeywords, score };
@@ -169,17 +169,17 @@ function buildSuggestedEndpoint(ids: ParsedId[], method: HttpMethod): string | n
   return null;
 }
 
-export function getAvailableServices(environment: Environment): string[] {
-  return Object.entries(SERVICES)
-    .filter(([_, config]) => {
-      if (config.localOnly && environment !== 'local') {
+export function getAvailableServices(environment: string, config: McpConfig): string[] {
+  return Object.entries(config.services)
+    .filter(([_, serviceConfig]) => {
+      if (serviceConfig.localOnly && environment !== 'local') {
         return false;
       }
       // Kafka service doesn't have REST URLs but is always available
-      if (config.type === 'kafka') {
+      if (serviceConfig.type === 'kafka') {
         return true;
       }
-      return config.urls[environment] !== undefined;
+      return serviceConfig.environments[environment] !== undefined;
     })
     .map(([name]) => name);
 }

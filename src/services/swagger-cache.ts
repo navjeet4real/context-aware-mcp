@@ -1,4 +1,4 @@
-import { SERVICES, SWAGGER_ENDPOINT, type Environment } from '../config/services.js';
+import type { McpConfig } from '../core/config/types.js';
 
 interface CachedSwagger {
   spec: SwaggerSpec;
@@ -62,11 +62,11 @@ export interface EndpointInfo {
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const swaggerCache = new Map<string, CachedSwagger>();
 
-function getCacheKey(service: string, environment: Environment): string {
+function getCacheKey(service: string, environment: string): string {
   return `${service}:${environment}`;
 }
 
-export async function fetchSwagger(service: string, environment: Environment): Promise<SwaggerSpec | null> {
+export async function fetchSwagger(service: string, environment: string, config: McpConfig): Promise<SwaggerSpec | null> {
   const cacheKey = getCacheKey(service, environment);
 
   // Check cache
@@ -75,18 +75,20 @@ export async function fetchSwagger(service: string, environment: Environment): P
     return cached.spec;
   }
 
-  const serviceConfig = SERVICES[service];
+  const serviceConfig = config.services[service];
   if (!serviceConfig) {
     return null;
   }
 
-  const baseUrl = serviceConfig.urls[environment];
+  const baseUrl = serviceConfig.environments[environment]?.url;
   if (!baseUrl) {
     return null;
   }
 
+  const swaggerPath = serviceConfig.swaggerPath ?? config.defaults.swaggerPath;
+
   try {
-    const response = await fetch(`${baseUrl}${SWAGGER_ENDPOINT}`);
+    const response = await fetch(`${baseUrl}${swaggerPath}`);
     if (!response.ok) {
       console.error(`Failed to fetch swagger for ${service} (${environment}): ${response.status}`);
       return null;
@@ -107,7 +109,7 @@ export async function fetchSwagger(service: string, environment: Environment): P
   }
 }
 
-export function clearCache(service?: string, environment?: Environment): void {
+export function clearCache(service?: string, environment?: string): void {
   if (service && environment) {
     swaggerCache.delete(getCacheKey(service, environment));
   } else if (service) {

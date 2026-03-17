@@ -1,9 +1,9 @@
-import { SERVICES, DEFAULT_MERCHANT_ID, type Environment } from '../config/services.js';
+import type { McpConfig } from '../core/config/types.js';
 import type { HttpMethod } from './intent-analyzer.js';
 
 export interface ApiRequest {
   service: string;
-  environment: Environment;
+  environment: string;
   endpoint: string;
   method: HttpMethod;
   body?: unknown;
@@ -23,10 +23,10 @@ export interface ApiResponse {
   error?: string;
 }
 
-export async function callApi(request: ApiRequest): Promise<ApiResponse> {
+export async function callApi(request: ApiRequest, config: McpConfig): Promise<ApiResponse> {
   const { service, environment, endpoint, method, body, headers, merchantId } = request;
 
-  const serviceConfig = SERVICES[service];
+  const serviceConfig = config.services[service];
   if (!serviceConfig) {
     return {
       success: false,
@@ -41,7 +41,7 @@ export async function callApi(request: ApiRequest): Promise<ApiResponse> {
     };
   }
 
-  const baseUrl = serviceConfig.urls[environment];
+  const baseUrl = config.services[service].environments[environment]?.url;
   if (!baseUrl) {
     return {
       success: false,
@@ -67,7 +67,7 @@ export async function callApi(request: ApiRequest): Promise<ApiResponse> {
   };
 
   // Add merchant ID - use provided merchantId, or fall back to env var for any environment
-  const effectiveMerchantId = merchantId || DEFAULT_MERCHANT_ID || null;
+  const effectiveMerchantId = merchantId || process.env.DEFAULT_MERCHANT_ID || null;
   if (effectiveMerchantId) {
     requestHeaders['merchant-mid'] = effectiveMerchantId;
   }
@@ -135,8 +135,8 @@ export async function callApi(request: ApiRequest): Promise<ApiResponse> {
   }
 }
 
-export function getServiceUrl(service: string, environment: Environment): string | null {
-  const config = SERVICES[service];
-  if (!config) return null;
-  return config.urls[environment] || null;
+export function getServiceUrl(service: string, environment: string, config: McpConfig): string | null {
+  const serviceConfig = config.services[service];
+  if (!serviceConfig) return null;
+  return serviceConfig.environments[environment]?.url ?? null;
 }
