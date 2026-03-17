@@ -1,0 +1,19 @@
+{
+  "version": "1.0",
+  "defaults": { "environment": "qa", "swaggerPath": "/api/docs-json" },
+  "services": {
+    "os-order": {
+      "keywords": ["order", "checkout", "cart"],
+      "idPrefixes": ["ordr_"],
+      "type": "rest",
+      "environments": {
+        "local": { "url": "http://localhost:3001" },
+        "qa": { "url": "https://qa-os-order.dev.gokwik.io" }
+      }
+    }
+  },
+  "environmentKeywords": {
+    "qa": ["from qa", "in qa", "qa environment"],
+    "local": ["locally", "from local", "localhost"]
+  }
+}
